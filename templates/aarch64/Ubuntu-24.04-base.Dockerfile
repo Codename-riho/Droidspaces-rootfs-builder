@@ -109,7 +109,6 @@ RUN apt-get update && \
     # Python Development
     python3 \
     python3-pip \
-    python3-dev \
     python3-venv \
     python-is-python3 \
     # Additional dev tools
@@ -123,6 +122,13 @@ RUN apt-get update && \
     docker-compose-v2 \
     && apt-get purge -y gdm3 gnome-session gnome-shell whoopsie && \
     apt-get autoremove -y
+
+# python3-dev is installed separately and is best-effort: the Ubuntu ports mirror can serve an index
+# that is ahead of its pool (HTTP 404 on libpython3.12-dev), which must not fail the whole rootfs build.
+RUN apt-get update && \
+    (apt-get install -y --no-install-recommends python3-dev || \
+     echo "WARNING: python3-dev could not be installed (mirror error); continuing without it") && \
+    apt-get clean && rm -rf /var/lib/apt/lists/*
 
 # Configure iptables-legacy (Required for Android compatibility)
 RUN update-alternatives --set iptables /usr/sbin/iptables-legacy && \
