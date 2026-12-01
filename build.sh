@@ -49,12 +49,22 @@ else
 fi
 docker buildx inspect --bootstrap >/dev/null
 
-docker buildx build \
-  --platform "$PLATFORM" \
-  --target export \
-  --output "type=tar,dest=$TEMP_TAR" \
-  -f "$DOCKERFILE" \
-  .
+# Retry: Ubuntu/Debian mirrors sometimes serve an index that is ahead of the pool (HTTP 404 on a .deb).
+# Every retry re-runs the failed layer, which starts with a fresh "apt-get update".
+MAX_TRIES=3
+for try in $(seq 1 "$MAX_TRIES"); do
+  if docker buildx build \
+      --platform "$PLATFORM" \
+      --target export \
+      --output "type=tar,dest=$TEMP_TAR" \
+      -f "$DOCKERFILE" \
+      .; then
+    break
+  fi
+  [ "$try" -lt "$MAX_TRIES" ] || { echo "Error: build failed after $MAX_TRIES attempts" >&2; exit 1; }
+  echo "Build attempt $try/$MAX_TRIES failed, retrying in 30s..." >&2
+  sleep 30
+done
 
 echo "Compressing (xz -T0 -9)..."
 xz -T0 -9 -f "$TEMP_TAR"

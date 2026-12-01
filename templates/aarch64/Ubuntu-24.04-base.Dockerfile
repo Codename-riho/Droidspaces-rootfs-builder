@@ -5,6 +5,9 @@ FROM ubuntu:24.04 AS customizer
 
 ENV DEBIAN_FRONTEND=noninteractive
 
+# Retry transient mirror errors during downloads
+RUN echo 'Acquire::Retries "5";' > /etc/apt/apt.conf.d/80-retries
+
 # Update base system
 RUN apt-get update && apt-get upgrade -y
 
