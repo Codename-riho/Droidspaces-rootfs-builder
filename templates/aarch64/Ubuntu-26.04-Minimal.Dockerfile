@@ -48,7 +48,7 @@ RUN apt-get update && \
     iptables \
     iputils-ping \
     iproute2 \
-    dnsutils \
+    bind9-dnsutils \
     # Logging & Rotation
     logrotate \
     # Procps for system monitoring
@@ -200,6 +200,33 @@ COPY scripts/binfmt/qemu-binfmt-register.service /etc/systemd/system/
 RUN chmod +x /usr/local/bin/qemu-binfmt-register.sh && \
     chmod 644 /etc/systemd/system/qemu-binfmt-register.service && \
     ln -sf /etc/systemd/system/qemu-binfmt-register.service /etc/systemd/system/multi-user.target.wants/qemu-binfmt-register.service
+
+# Ubuntu 26.04 / Android compatibility: apt over HTTPS, no apt-daily lock contention.
+# Runs after ca-certificates is installed (HTTPS needs it), so it must stay near the end of this stage.
+RUN <<'EOF_APT'
+set -e
+# 1. apt behaviour on flaky mobile / Wi-Fi networks. Plain HTTP (port 80) to the Ubuntu mirrors hung at
+#    "Waiting for headers" on the test device while HTTPS worked, so use HTTPS and bounded timeouts.
+cat > /etc/apt/apt.conf.d/99droidspaces <<'EOT'
+Acquire::http::Pipeline-Depth "0";
+Acquire::https::Pipeline-Depth "0";
+Acquire::http::Timeout "20";
+Acquire::https::Timeout "20";
+Acquire::Retries "3";
+EOT
+
+# 2. HTTP -> HTTPS for the Ubuntu mirrors (deb822 .sources and legacy sources.list)
+for f in /etc/apt/sources.list /etc/apt/sources.list.d/*.sources /etc/apt/sources.list.d/*.list; do
+    [ -f "$f" ] || continue
+    sed -i -E 's#http://(archive|security|ports)\.ubuntu\.com#https://\1.ubuntu.com#g' "$f"
+done
+
+# 3. apt-daily timers/services take /var/lib/apt/lists/lock at boot and block manual apt runs.
+#    No systemd is running during the build, so mask by symlink (same style as the other units here).
+for u in apt-daily.timer apt-daily.service apt-daily-upgrade.timer apt-daily-upgrade.service; do
+    ln -sf /dev/null "/etc/systemd/system/$u"
+done
+EOF_APT
 
 # Final cleanup of APT cache
 RUN apt-get clean && \
