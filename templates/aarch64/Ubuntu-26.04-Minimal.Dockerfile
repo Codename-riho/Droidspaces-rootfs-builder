@@ -201,20 +201,6 @@ RUN chmod +x /usr/local/bin/qemu-binfmt-register.sh && \
     chmod 644 /etc/systemd/system/qemu-binfmt-register.service && \
     ln -sf /etc/systemd/system/qemu-binfmt-register.service /etc/systemd/system/multi-user.target.wants/qemu-binfmt-register.service
 
-# Purge and reinstall qemu and binfmt in the exact order specified
-RUN apt-get purge -y qemu-* binfmt-support || true && \
-    apt-get autoremove -y && \
-    apt-get autoclean && \
-    # Remove any leftover config files
-    rm -rf /var/lib/binfmts/* && \
-    rm -rf /etc/binfmt.d/* && \
-    rm -rf /usr/lib/binfmt.d/qemu-* && \
-    # Update package lists
-    apt-get update && \
-    # Install ONLY these packages (in this specific order)
-    apt-get install -y qemu-user-static && \
-    apt-get install -y binfmt-support
-
 # Final cleanup of APT cache
 RUN apt-get clean && \
     rm -rf /var/lib/apt/lists/*
